@@ -323,6 +323,8 @@ def test_info(airtemp_ds, airtemp_app_client):
 
 def test_info_jsonable_attrs():
     """Exercises the list/tuple and numpy array branches of _jsonable on /info."""
+    import json
+
     import numpy as np
 
     ds = xr.Dataset({'var': ('x', [1, 2, 3])})
@@ -337,6 +339,47 @@ def test_info_jsonable_attrs():
     assert json_response['global_attributes']['list_attr'] == [1, 2, 3]
     assert json_response['global_attributes']['tuple_attr'] == [4, 5, 6]
     assert json_response['variables']['var']['attributes']['range'] == [0.0, 1.0]
+    assert json.loads(response.text) == json_response
+
+
+def test_non_finite_attrs_produce_strict_rfc8259_json():
+    """Non-finite floats (NaN/Inf/-Inf) serialize as valid RFC 8259 JSON strings (gh-303)."""
+    import json
+
+    import numpy as np
+
+    from xpublish.utils.api import JSONResponse
+
+    def _reject_nonstandard(token: str):
+        raise ValueError(f'Non-standard JSON token: {token}')
+
+    ds = xr.Dataset({'var': ('x', [1.0, 2.0])})
+    ds['var'].attrs['missing_value'] = np.nan
+    ds['var'].attrs['none_attr'] = None
+    ds['var'].attrs['pos_inf'] = float('inf')
+    ds['var'].attrs['neg_inf'] = float('-inf')
+    ds['var'].attrs['nested'] = [1.5, np.float32(np.nan), {'limit': float('inf')}]
+    ds.attrs['flag'] = True
+
+    client = TestClient(SingleDatasetRest(ds).app)
+    for endpoint in ('/info', '/dict'):
+        resp = client.get(endpoint)
+        assert resp.status_code == 200
+        parsed = json.loads(resp.text, parse_constant=_reject_nonstandard)
+        attrs = (
+            parsed['variables']['var']['attributes']
+            if endpoint == '/info'
+            else parsed['data_vars']['var']['attrs']
+        )
+        assert attrs['missing_value'] == 'NaN'
+        assert attrs['none_attr'] is None
+        assert attrs['pos_inf'] == 'Infinity'
+        assert attrs['neg_inf'] == '-Infinity'
+        assert attrs['nested'] == [1.5, 'NaN', {'limit': 'Infinity'}]
+
+    # Explicit opt-in to legacy allow_nan=True remains supported.
+    legacy = JSONResponse({'missing_value': float('nan')}, render_kwargs={'allow_nan': True})
+    assert legacy.body == b'{"missing_value":NaN}'
 
 
 def test_dict(airtemp_ds, airtemp_app_client):
