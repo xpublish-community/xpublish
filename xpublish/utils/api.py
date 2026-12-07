@@ -1,7 +1,9 @@
 import json
+import math
 from collections.abc import Iterator, Mapping
 from typing import Any
 
+import numpy as np
 import xarray as xr
 from fastapi import APIRouter
 from fastapi.openapi.utils import get_openapi
@@ -198,14 +200,32 @@ class SingleDatasetOpenAPIOverrider:
         return self._app.openapi_schema
 
 
+def _sanitize_non_finite(obj: Any) -> Any:
+    """Replace non-finite floats with RFC 8259 / Zarr-compatible JSON strings."""
+    if isinstance(obj, bool):
+        return obj
+    if isinstance(obj, (float, np.floating)):
+        val = float(obj)
+        if math.isnan(val):
+            return 'NaN'
+        if math.isinf(val):
+            return 'Infinity' if val > 0 else '-Infinity'
+        return val
+    if isinstance(obj, dict):
+        return {k: _sanitize_non_finite(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_non_finite(v) for v in obj]
+    return obj
+
+
 class JSONResponse(StarletteJSONResponse):
-    """A JSON response that uses the same render kwargs as the JSONResponse class from Starlette."""
+    """A JSON response that serializes non-finite floats into RFC 8259-compliant JSON."""
 
     def __init__(self, *args, **kwargs) -> None:
         """Initialize the JSON response."""
         self._render_kwargs = {
             'ensure_ascii': True,
-            'allow_nan': True,
+            'allow_nan': False,
             'indent': None,
             'separators': (',', ':'),
         }
@@ -214,4 +234,6 @@ class JSONResponse(StarletteJSONResponse):
 
     def render(self, content: Any) -> bytes:
         """Render the JSON response."""
+        if not self._render_kwargs.get('allow_nan', False):
+            content = _sanitize_non_finite(content)
         return json.dumps(content, **self._render_kwargs).encode('utf-8')
