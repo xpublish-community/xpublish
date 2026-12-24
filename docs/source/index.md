@@ -15,18 +15,21 @@ end-before: <!-- badges-end -->
 
 ```{grid-item-card} A quick way to serve a single Xarray Dataset or DataTree over HTTP using FastAPI
 :link: getting-started/tutorial/introduction
+:link-type: doc
 
 Get started with `ds.rest.serve()` or `dt.rest.serve()` to explore serving flat or hierarchical data with Xpublish
 ```
 
 ```{grid-item-card} An extendable core of a dataset server
 :link: getting-started/why-xpublish
+:link-type: doc
 
 By building a server around Xarray's Dataset and DataTree types, we can build on top of the rapid progress of Xarray and the greater PyData ecosystem — including native support for hierarchical Zarr/Icechunk data.
 ```
 
 ```{grid-item-card} A community and ecosystem of plugins, servers, and their builders and users
 :link: ecosystem/index
+:link-type: doc
 
 Explore the [Xpublish ecosystem](./ecosystem/index.md).
 ```
