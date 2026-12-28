@@ -164,6 +164,44 @@ def test_custom_app_routers(airtemp_ds, dims_router, router_kws, path):
     assert response.status_code == 404
 
 
+@pytest.mark.parametrize('prefix', [None, '/custom'])
+def test_custom_routers_multiple_datasets(dims_router, prefix):
+    datasets = {
+        'first': xr.Dataset({'value': ('x', [1, 2])}),
+        'second': xr.Dataset({'value': ('x', [1, 2, 3])}),
+    }
+    router_kws = {'prefix': prefix, 'tags': ['custom']} if prefix is not None else None
+    routers = [dims_router] if router_kws is None else [(dims_router, router_kws)]
+
+    rest = Rest(datasets, routers=routers, plugins={})
+    client = TestClient(rest.app)
+    for dataset_id, size in [('first', 2), ('second', 3)]:
+        response = client.get(f'/datasets/{dataset_id}{prefix or ""}/dims')
+        assert response.status_code == 200
+        assert response.json() == {'x': size}
+
+    # Creating a second Rest with the same router options must not add another prefix.
+    if router_kws is not None:
+        assert router_kws == {'prefix': prefix, 'tags': ['custom']}
+        second = TestClient(Rest(datasets, routers=routers, plugins={}).app)
+        assert second.get(f'/datasets/second{prefix}/dims').json() == {'x': 3}
+
+
+def test_custom_router_conflict_with_plugin(ds_dict, dims_router):
+    class DimsPlugin(Plugin):
+        name: str = 'dims'
+
+        @hookimpl
+        def dataset_router(self, deps):
+            return dims_router
+
+    rest = Rest(ds_dict, routers=[dims_router], plugins={'dims': DimsPlugin()})
+    with pytest.raises(
+        ValueError, match=r'Found multiple routes.*GET /datasets/\{dataset_id\}/dims'
+    ):
+        _ = rest.app
+
+
 def test_custom_app_routers_error(airtemp_ds):
     with pytest.raises(TypeError, match='Invalid type/format.*'):
         Rest({'airtemp': airtemp_ds}, routers=['not_a_router'])

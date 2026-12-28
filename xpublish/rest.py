@@ -356,7 +356,7 @@ class Rest:
         """Returns the loaded plugins."""
         return dict(self.pm.list_name_plugin())
 
-    def _init_routers(self, dataset_routers: APIRouter | None) -> None:
+    def _init_routers(self, dataset_routers: list[RouterAndKwargs]) -> None:
         """Setup plugin and dataset routers. Needs to run after dataset and plugin setup."""
         app_routers, plugin_dataset_routers = self.plugin_routers()
 
@@ -365,10 +365,12 @@ class Rest:
 
         app_routers.extend(
             normalize_app_routers(
-                plugin_dataset_routers + (dataset_routers or []),
+                plugin_dataset_routers,
                 self._dataset_route_prefix,
             )
         )
+        # Explicit routers were normalized during initialization.
+        app_routers.extend(dataset_routers)
 
         check_route_conflicts(app_routers)
 
