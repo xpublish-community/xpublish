@@ -87,7 +87,7 @@ def normalize_app_routers(
         if isinstance(rt, APIRouter):
             new_routers.append((rt, {'prefix': prefix}))
         elif isinstance(rt, tuple) and isinstance(rt[0], APIRouter) and len(rt) == 2:
-            rt_kwargs = rt[1]
+            rt_kwargs = rt[1].copy()
             rt_kwargs['prefix'] = prefix + rt_kwargs.get('prefix', '')
             new_routers.append((rt[0], rt_kwargs))
         else:
